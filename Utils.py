@@ -104,18 +104,52 @@ set_logging_format()
 def make_mesh_tensors(mesh, device='cuda', max_tex_size=None):
   mesh_tensors = {}
   if isinstance(mesh.visual, trimesh.visual.texture.TextureVisuals):
-    img = np.array(mesh.visual.material.image.convert('RGB'))
-    img = img[...,:3]
-    if max_tex_size is not None:
-      max_size = max(img.shape[0], img.shape[1])
-      if max_size>max_tex_size:
-        scale = 1/max_size * max_tex_size
-        img = cv2.resize(img, fx=scale, fy=scale, dsize=None)
-    mesh_tensors['tex'] = torch.as_tensor(img, device=device, dtype=torch.float)[None]/255.0
-    mesh_tensors['uv_idx']  = torch.as_tensor(mesh.faces, device=device, dtype=torch.int)
-    uv = torch.as_tensor(mesh.visual.uv, device=device, dtype=torch.float)
-    uv[:,1] = 1 - uv[:,1]
-    mesh_tensors['uv']  = uv
+    # Check if material and image exist
+    if (mesh.visual.material is not None and 
+        hasattr(mesh.visual.material, 'image') and 
+        mesh.visual.material.image is not None):
+      img = np.array(mesh.visual.material.image.convert('RGB'))
+      img = img[...,:3]
+      if max_tex_size is not None:
+        max_size = max(img.shape[0], img.shape[1])
+        if max_size>max_tex_size:
+          scale = 1/max_size * max_tex_size
+          img = cv2.resize(img, fx=scale, fy=scale, dsize=None)
+      mesh_tensors['tex'] = torch.as_tensor(img, device=device, dtype=torch.float)[None]/255.0
+      mesh_tensors['uv_idx']  = torch.as_tensor(mesh.faces, device=device, dtype=torch.int)
+      uv = torch.as_tensor(mesh.visual.uv, device=device, dtype=torch.float)
+      uv[:,1] = 1 - uv[:,1]
+      mesh_tensors['uv']  = uv
+    else:
+      # TextureVisuals but no image - convert to vertex colors
+      logging.info(f"Mesh has TextureVisuals but no texture image, converting to vertex colors")
+      # Create vertex colors from material diffuse color if available, otherwise use gray
+      color = None
+      if mesh.visual.material is not None:
+        # Try different possible material color attributes
+        for attr_name in ['main_color', 'diffuse', 'Kd', 'baseColorFactor']:
+          if hasattr(mesh.visual.material, attr_name):
+            attr_value = getattr(mesh.visual.material, attr_name)
+            if attr_value is not None:
+              try:
+                if isinstance(attr_value, (list, tuple, np.ndarray)) and len(attr_value) >= 3:
+                  color = np.array(attr_value[:3]) * 255
+                  if color.max() <= 1.0:  # If values are in [0,1] range
+                    color = color * 255
+                  color = np.clip(color, 0, 255)
+                  logging.info(f"Using material color from {attr_name}: {color}")
+                  break
+              except Exception as e:
+                logging.debug(f"Failed to extract color from {attr_name}: {e}")
+                continue
+      
+      if color is None:
+        # Default gray color
+        color = np.array([128, 128, 128])
+        logging.info(f"Using default gray color")
+      
+      vertex_colors = np.tile(color.reshape(1,3), (len(mesh.vertices), 1))
+      mesh_tensors['vertex_color'] = torch.as_tensor(vertex_colors, device=device, dtype=torch.float)/255.0
   else:
     if mesh.visual.vertex_colors is None:
       logging.info(f"WARN: mesh doesn't have vertex_colors, assigning a pure color")
