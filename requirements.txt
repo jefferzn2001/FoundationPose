@@ -80,3 +80,7 @@ warp-lang==1.0.2
 
 # For PyTorch3D
 fvcore==0.1.5.post20221221
+
+# Segment Anything Model (SAM) for live tracking
+# Install from GitHub: pip install git+https://github.com/facebookresearch/segment-anything.git
+# segment-anything==1.0

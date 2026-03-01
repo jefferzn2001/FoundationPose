@@ -634,14 +634,19 @@ def compute_crop_window_tf_batch(pts=None, H=None, W=None, poses=None, K=None, c
   B = len(poses)
   torch.set_default_tensor_type('torch.cuda.FloatTensor')
   if method=='box_3d':
-    radius = mesh_diameter*crop_ratio/2
+    radius = float(mesh_diameter*crop_ratio/2)  # Ensure float
     offsets = torch.tensor([0,0,0,
                         radius,0,0,
                         -radius,0,0,
                         0,radius,0,
-                        0,-radius,0]).reshape(-1,3)
+                        0,-radius,0], dtype=torch.float).reshape(-1,3)
+    # Convert poses to float32 tensor (handle both numpy and tensor inputs)
+    if isinstance(poses, torch.Tensor):
+      poses = poses.float()
+    else:
+      poses = torch.as_tensor(poses, dtype=torch.float)
     pts = poses[:,:3,3].reshape(-1,1,3)+offsets.reshape(1,-1,3)
-    K = torch.as_tensor(K)
+    K = torch.as_tensor(K, dtype=torch.float)  # Ensure float32
     projected = (K@pts.reshape(-1,3).T).T
     uvs = projected[:,:2]/projected[:,2:3]
     uvs = uvs.reshape(B, -1, 2)

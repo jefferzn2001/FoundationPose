@@ -1,0 +1,9 @@
+# YOLO Dataset Config for cup
+path: /home/jeff/Desktop/FoundationPose/yolo_datasets/cup
+train: images
+val: images
+
+names:
+  0: cup
+
+nc: 1
